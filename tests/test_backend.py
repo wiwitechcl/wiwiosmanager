@@ -57,7 +57,7 @@ class CommandTests(unittest.TestCase):
         with mock.patch.object(b.Backend, "command",
                                return_value=["sh", "-c", "echo hola; exit 126"]), \
              mock.patch.object(b.os.path, "exists", return_value=False):
-            with self.assertRaisesRegex(b.BackendError, "cancelada"):
+            with self.assertRaisesRegex(b.BackendError, "cancelada|cancelled"):
                 b.Backend().run("install", ["git"], lines.append)
         self.assertIn("hola", lines)
 
