@@ -1,0 +1,263 @@
+{
+  "categories": [
+    {
+      "id": "desarrollo",
+      "name": "Desarrollo",
+      "icon": "applications-engineering-symbolic",
+      "tools": [
+        {
+          "package": "git",
+          "name": "Git",
+          "description": "Control de versiones distribuido",
+          "description_en": "Distributed version control"
+        },
+        {
+          "package": "neovim",
+          "name": "Neovim",
+          "description": "Editor de texto extensible",
+          "description_en": "Extensible text editor"
+        },
+        {
+          "package": "code",
+          "name": "Code - OSS",
+          "description": "Editor de código basado en VS Code",
+          "description_en": "VS Code based code editor"
+        },
+        {
+          "package": "docker",
+          "name": "Docker",
+          "description": "Contenedores para tus proyectos",
+          "description_en": "Containers for your projects"
+        },
+        {
+          "package": "python-pip",
+          "name": "pip",
+          "description": "Instalador de paquetes de Python",
+          "description_en": "Python package installer"
+        },
+        {
+          "package": "base-devel",
+          "name": "base-devel",
+          "description": "Herramientas para compilar paquetes",
+          "description_en": "Tools to build packages"
+        }
+      ],
+      "name_en": "Development"
+    },
+    {
+      "id": "internet",
+      "name": "Internet",
+      "icon": "network-workgroup-symbolic",
+      "tools": [
+        {
+          "package": "firefox",
+          "name": "Firefox",
+          "description": "Navegador web",
+          "description_en": "Web browser"
+        },
+        {
+          "package": "chromium",
+          "name": "Chromium",
+          "description": "Navegador web de código abierto",
+          "description_en": "Open-source web browser"
+        },
+        {
+          "package": "thunderbird",
+          "name": "Thunderbird",
+          "description": "Correo y calendario",
+          "description_en": "Email and calendar"
+        },
+        {
+          "package": "telegram-desktop",
+          "name": "Telegram",
+          "description": "Mensajería",
+          "description_en": "Messaging"
+        },
+        {
+          "package": "qbittorrent",
+          "name": "qBittorrent",
+          "description": "Cliente BitTorrent",
+          "description_en": "BitTorrent client"
+        }
+      ],
+      "name_en": "Internet"
+    },
+    {
+      "id": "multimedia",
+      "name": "Multimedia",
+      "icon": "applications-multimedia-symbolic",
+      "tools": [
+        {
+          "package": "vlc",
+          "name": "VLC",
+          "description": "Reproductor multimedia",
+          "description_en": "Media player"
+        },
+        {
+          "package": "mpv",
+          "name": "mpv",
+          "description": "Reproductor ligero",
+          "description_en": "Lightweight player"
+        },
+        {
+          "package": "obs-studio",
+          "name": "OBS Studio",
+          "description": "Grabación y transmisión",
+          "description_en": "Recording and streaming"
+        },
+        {
+          "package": "gimp",
+          "name": "GIMP",
+          "description": "Edición de imágenes",
+          "description_en": "Image editing"
+        },
+        {
+          "package": "inkscape",
+          "name": "Inkscape",
+          "description": "Gráficos vectoriales",
+          "description_en": "Vector graphics"
+        },
+        {
+          "package": "audacity",
+          "name": "Audacity",
+          "description": "Edición de audio",
+          "description_en": "Audio editing"
+        }
+      ],
+      "name_en": "Multimedia"
+    },
+    {
+      "id": "hyprland",
+      "name": "Hyprland",
+      "icon": "view-grid-symbolic",
+      "tools": [
+        {
+          "package": "waybar",
+          "name": "Waybar",
+          "description": "Barra de estado para Wayland",
+          "description_en": "Status bar for Wayland"
+        },
+        {
+          "package": "wofi",
+          "name": "Wofi",
+          "description": "Lanzador de aplicaciones",
+          "description_en": "Application launcher"
+        },
+        {
+          "package": "hyprpaper",
+          "name": "hyprpaper",
+          "description": "Fondos de pantalla",
+          "description_en": "Wallpapers"
+        },
+        {
+          "package": "hyprlock",
+          "name": "hyprlock",
+          "description": "Bloqueo de pantalla",
+          "description_en": "Screen lock"
+        },
+        {
+          "package": "hyprpolkitagent",
+          "name": "Agente PolicyKit",
+          "description": "Diálogos de contraseña en Hyprland",
+          "description_en": "Password dialogs on Hyprland",
+          "name_en": "PolicyKit agent"
+        },
+        {
+          "package": "grim",
+          "name": "grim",
+          "description": "Capturas de pantalla",
+          "description_en": "Screenshots"
+        },
+        {
+          "package": "slurp",
+          "name": "slurp",
+          "description": "Selección de regiones",
+          "description_en": "Region selection"
+        },
+        {
+          "package": "mako",
+          "name": "mako",
+          "description": "Notificaciones",
+          "description_en": "Notifications"
+        }
+      ],
+      "name_en": "Hyprland"
+    },
+    {
+      "id": "sistema",
+      "name": "Sistema",
+      "icon": "preferences-system-symbolic",
+      "tools": [
+        {
+          "package": "btop",
+          "name": "btop",
+          "description": "Monitor de recursos",
+          "description_en": "Resource monitor"
+        },
+        {
+          "package": "fastfetch",
+          "name": "fastfetch",
+          "description": "Información del sistema",
+          "description_en": "System information"
+        },
+        {
+          "package": "kitty",
+          "name": "Kitty",
+          "description": "Terminal acelerada por GPU",
+          "description_en": "GPU-accelerated terminal"
+        },
+        {
+          "package": "pacman-contrib",
+          "name": "pacman-contrib",
+          "description": "checkupdates y paccache",
+          "description_en": "checkupdates and paccache"
+        },
+        {
+          "package": "gparted",
+          "name": "GParted",
+          "description": "Editor de particiones",
+          "description_en": "Partition editor"
+        },
+        {
+          "package": "ufw",
+          "name": "UFW",
+          "description": "Cortafuegos sencillo",
+          "description_en": "Simple firewall"
+        }
+      ],
+      "name_en": "System"
+    },
+    {
+      "id": "seguridad",
+      "name": "Seguridad y redes",
+      "icon": "security-high-symbolic",
+      "tools": [
+        {
+          "package": "nmap",
+          "name": "Nmap",
+          "description": "Exploración de redes propias",
+          "description_en": "Scan your own networks"
+        },
+        {
+          "package": "wireshark-qt",
+          "name": "Wireshark",
+          "description": "Análisis de tráfico",
+          "description_en": "Traffic analysis"
+        },
+        {
+          "package": "keepassxc",
+          "name": "KeePassXC",
+          "description": "Gestor de contraseñas",
+          "description_en": "Password manager"
+        },
+        {
+          "package": "openssh",
+          "name": "OpenSSH",
+          "description": "Acceso remoto seguro",
+          "description_en": "Secure remote access"
+        }
+      ],
+      "name_en": "Security and networks"
+    }
+  ]
+}
