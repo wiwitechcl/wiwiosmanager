@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=wiwiOS Manager
+GenericName=Gestor de paquetes
+Comment=Instala y actualiza software en wiwiOS
+Exec=wiwios-manager
+Icon=wiwios-manager
+Terminal=false
+Categories=System;PackageManager;
+Keywords=pacman;paquetes;software;actualizar;
+StartupWMClass=org.wiwios.Manager
