@@ -1,6 +1,6 @@
 # Uso: makepkg -si   (desde esta carpeta)
 pkgname=wiwios-manager
-pkgver=0.3.0
+pkgver=0.3.1
 pkgrel=1
 pkgdesc="Gestor de paquetes gráfico de wiwiOS"
 arch=('any')
