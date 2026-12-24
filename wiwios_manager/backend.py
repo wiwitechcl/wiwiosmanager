@@ -17,6 +17,7 @@ PACMAN = "/usr/bin/pacman"
 PACCACHE = "/usr/bin/paccache"
 PKEXEC = "/usr/bin/pkexec"
 PACMAN_CONF = "/usr/bin/pacman-conf"
+SELFUPDATE = "/usr/lib/wiwios-manager/wiwios_manager/selfupdate.py"
 BLACKARCH_SCRIPT = str(Path(__file__).parent / "data/enable-blackarch.sh")
 DB_LOCK = "/var/lib/pacman/db.lck"
 
@@ -179,6 +180,11 @@ class Backend:
             args = [PACMAN, "-Rns", "--noconfirm", "--", *check_names(names)]
         elif action == "upgrade":
             args = [PACMAN, "-Syu", "--noconfirm"]
+        elif action == "self-update":
+            # Solo el script instalado (propiedad de root), nunca uno del usuario.
+            if not os.path.exists(SELFUPDATE):
+                raise BackendError(_("Instala la aplicación con makepkg para poder actualizarla."))
+            args = ["/usr/bin/python3", "-I", SELFUPDATE, *names]
         elif action == "enable-blackarch":
             args = ["/bin/sh", BLACKARCH_SCRIPT]
         elif action == "clean-cache":
@@ -214,6 +220,8 @@ class Backend:
         if process.returncode == 3 and action == "enable-blackarch":
             raise BackendError(_("strap.sh cambió y no coincide con la versión revisada. "
                                  "Consulta el README."))
+        if process.returncode == 4 and action == "self-update":
+            raise BackendError(_("Actualización rechazada. Revisa el registro."))
         if process.returncode != 0:
             raise BackendError(_("La operación falló (código {code}). Revisa el registro.",
                                  code=process.returncode))
@@ -277,6 +285,8 @@ class DemoBackend(Backend):
     def run(self, action, names, on_line):
         self.command_check(action, names)
         on_line(_("Modo demostración: no se modifica el sistema."))
+        if action not in ("install", "remove"):
+            names = []
         for name in names:
             package = self._packages.setdefault(name, Package(name, "1.0-1", repo="extra"))
             package.installed = action == "install"

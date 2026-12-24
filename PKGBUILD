@@ -1,13 +1,13 @@
 # Uso: makepkg -si   (desde esta carpeta)
 pkgname=wiwios-manager
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Gestor de paquetes gráfico de wiwiOS"
 arch=('any')
 url='https://github.com/wiwitechcl/wiwiosmanager'
 license=('GPL-3.0-or-later')
 depends=('python' 'python-gobject' 'gtk4' 'libadwaita' 'librsvg' 'polkit' 'pacman'
-         'pacman-contrib' 'adwaita-icon-theme' 'curl' 'gnupg')
+         'pacman-contrib' 'adwaita-icon-theme' 'curl' 'gnupg' 'minisign>=2')
 optdepends=('hyprpolkitagent: diálogo de contraseña en Hyprland')
 
 package() {

@@ -1,14 +1,11 @@
-"""ESQUELETO: actualización de la aplicación desde releases de GitHub.
+"""Actualización de la aplicación desde releases de GitHub.
 
-Flujo: consultar el último release -> descargar su .zip completo -> instalar.
+Aquí solo se consulta y descarga (como usuario normal). La verificación de la
+firma y la instalación ocurren como root en selfupdate.py.
 
-El repositorio se puede cambiar en /etc/wiwios-manager/updater.json con el
-formato {"repo": "owner/repo"}.
-
-Pendiente:
-  1. Verificar la firma minisign del .zip ANTES de instalar (falta la clave pública).
-  2. Implementar install(): extraer de forma segura y reemplazar la app con pkexec
-     (o construir el paquete con makepkg e instalarlo con pacman -U).
+Cada release debe llevar wiwios-manager-X.Y.Z.zip y su .zip.minisig2 (ver
+release.sh). El repositorio se puede cambiar en /etc/wiwios-manager/updater.json
+con el formato {"repo": "owner/repo"}.
 """
 
 import json
@@ -33,6 +30,7 @@ class UpdateError(Exception):
 class Release:
     version: str
     zip_url: str
+    sig_url: str
 
 
 def repository():
@@ -62,29 +60,36 @@ def latest_release(repo):
         if error.code == 404:  # repositorio sin releases publicados
             return None
         raise
-    # El .zip adjunto al release; si no hay, el del código fuente.
-    zips = [a["browser_download_url"] for a in data.get("assets", [])
-            if a["name"].endswith(".zip")]
-    return Release(data["tag_name"].lstrip("v"), zips[0] if zips else data["zipball_url"])
+    version = data["tag_name"].lstrip("v")
+    assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
+    name = f"wiwios-manager-{version}.zip"
+    # Sin firma no hay actualización; el .zip de código fuente no sirve.
+    return Release(version, assets.get(name, ""), assets.get(name + ".minisig2", ""))
+
+
+def _fetch(url, target):
+    partial = target.with_name(target.name + ".part")
+    with _open(url) as response, partial.open("wb") as output:
+        shutil.copyfileobj(response, output)
+    partial.replace(target)
 
 
 def download(release):
+    """Descarga el .zip y su firma; devuelve ambas rutas."""
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "wiwios-manager"
     cache.mkdir(parents=True, exist_ok=True)
     target = cache / f"update-{'.'.join(map(str, version_tuple(release.version)))}.zip"
-    partial = target.with_suffix(".part")
-    with _open(release.zip_url) as response, partial.open("wb") as output:
-        shutil.copyfileobj(response, output)
-    partial.replace(target)
-    return target
-
-
-def install(zip_path):
-    raise NotImplementedError("TODO: verificar e instalar " + str(zip_path))
+    signature = target.with_name(target.name + ".minisig2")
+    _fetch(release.zip_url, target)
+    _fetch(release.sig_url, signature)
+    return target, signature
 
 
 def check(current_version):
-    """Devuelve (estado, release, ruta). Estado: unconfigured | no-release | current | downloaded."""
+    """Devuelve (estado, release, rutas).
+
+    Estado: unconfigured | no-release | current | unsigned | downloaded.
+    """
     repo = repository()
     if not repo:
         return "unconfigured", None, None
@@ -93,4 +98,6 @@ def check(current_version):
         return "no-release", None, None
     if version_tuple(release.version) <= version_tuple(current_version):
         return "current", release, None
+    if not (release.zip_url and release.sig_url):
+        return "unsigned", release, None
     return "downloaded", release, download(release)

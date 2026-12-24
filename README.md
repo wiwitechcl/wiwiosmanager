@@ -52,17 +52,6 @@ suma en `/etc/wiwios-manager/strap.sha256`:
 "Instalar kit completo" instala los paquetes del kit, no todo el grupo de BlackArch.
 Usa las herramientas solo en sistemas propios o con autorización.
 
-## Actualizar la aplicación (esqueleto)
-
-Los releases se leen de https://github.com/wiwitechcl/wiwiosmanager (se puede
-cambiar en `/etc/wiwios-manager/updater.json`: `{"repo": "usuario/repositorio"}`).
-
-1. Publica releases con etiqueta `vX.Y.Z` y el `.zip` adjunto.
-2. Pendiente: verificar la firma del `.zip` e implementar `install()`.
-
-Hoy la app consulta el último release y descarga el `.zip` a
-`~/.cache/wiwios-manager/`; no instala nada.
-
 ## Seguridad
 
 La interfaz corre como usuario normal; solo pacman y paccache se ejecutan con
@@ -75,10 +64,6 @@ Nunca se ejecuta `pacman -Sy` por separado.
 - Las operaciones usan `--noconfirm`: si pacman necesita que decidas algo
   (conflictos, reemplazos), puede fallar; resuélvelo desde una terminal.
 - Una operación en curso no se puede cancelar desde la app.
-
-## Pruebas
-
-    python3 -m unittest discover -s tests
 
 ## Licencia
 

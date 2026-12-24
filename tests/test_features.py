@@ -60,15 +60,22 @@ class UpdaterTests(unittest.TestCase):
         with mock.patch.object(updater, "repository", return_value=""):
             self.assertEqual(updater.check("0.2.0")[0], "unconfigured")
 
-    def test_release_zip_asset(self):
+    def release(self, *names):
         data = {"tag_name": "v0.10.0", "zipball_url": "https://x/src",
-                "assets": [{"name": "app.zip", "browser_download_url": "https://x/app.zip"}]}
+                "assets": [{"name": n, "browser_download_url": "https://x/" + n}
+                           for n in names]}
         with mock.patch.object(updater, "_open",
                                return_value=io.BytesIO(json.dumps(data).encode())):
-            release = updater.latest_release("a/b")
-        self.assertEqual(release.zip_url, "https://x/app.zip")
-        self.assertGreater(updater.version_tuple(release.version),
-                           updater.version_tuple("0.2.0"))
+            return updater.latest_release("a/b")
+
+    def test_needs_zip_and_signature(self):
+        name = "wiwios-manager-0.10.0.zip"
+        release = self.release(name, name + ".minisig2")
+        self.assertEqual(release.sig_url, "https://x/" + name + ".minisig2")
+        unsigned = self.release(name)
+        self.assertEqual(unsigned.sig_url, "")
+        with mock.patch.object(updater, "latest_release", return_value=unsigned):
+            self.assertEqual(updater.check("0.3.0")[0], "unsigned")
 
 
 if __name__ == "__main__":

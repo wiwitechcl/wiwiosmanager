@@ -37,7 +37,7 @@ class RealPacmanTests(unittest.TestCase):
                         "--logfile", str(base / "log")]
         self.backend = b.Backend()
         self.backend.options = self.options
-        self.pacman("-Sy")
+        (base / "db/sync").mkdir(); shutil.copy(base / "repo/test.db", base / "db/sync/test.db")
 
     def pacman(self, *args):
         subprocess.run([b.PACMAN, *self.options, "--noconfirm", *args], check=True,

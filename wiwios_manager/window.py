@@ -158,6 +158,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.kit = self.kits[0] if self.kits else None
         self.blackarch = False
         self.busy = False
+        self.updating_app = False
         self.orphan_names = []
         self.installed_set, self.available_set = set(), set()
         self.descriptions = {}
@@ -372,16 +373,18 @@ class MainWindow(Adw.ApplicationWindow):
             if error:
                 message = _("No se pudo actualizar: {error}", error=error)
             else:
-                state, release, path = result
+                state, release, paths = result
                 message = {
                     "unconfigured": lambda: _("Repositorio de actualizaciones sin configurar."),
                     "no-release": lambda: _("Aún no hay releases publicados."),
                     "current": lambda: _("Ya tienes la última versión."),
-                    "downloaded": lambda: _(
-                        "Versión {v} descargada en {path}. La instalación automática aún "
-                        "no está implementada.", v=release.version, path=path),
+                    "unsigned": lambda: _("La versión {v} no tiene firma; no se instalará.",
+                                          v=release.version),
+                    "downloaded": lambda: _("Versión {v} descargada.", v=release.version),
                 }[state]()
             self.app_update_row.set_subtitle(GLib.markup_escape_text(message))
+            if not error and result[0] == "downloaded":
+                self.confirm("self-update", [str(p) for p in result[2]])
 
         in_thread(lambda: updater.check(VERSION), done)
 
@@ -642,6 +645,9 @@ class MainWindow(Adw.ApplicationWindow):
                         "por si hay pasos manuales."),
             "clean-cache": ("¿Limpiar la caché?", "Limpiar",
                             "Se borrarán las versiones antiguas descargadas."),
+            "self-update": (
+                "¿Instalar la actualización?", "Instalar",
+                "Se comprobará la firma y se instalará como administrador."),
             "enable-blackarch": (
                 "¿Activar el repositorio BlackArch?", "Activar",
                 "Se descargará y ejecutará como administrador el script oficial strap.sh "
@@ -671,6 +677,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         self._set_busy(True)
         self.show_page("log")
+        self.updating_app = action == "self-update"
         in_thread(lambda: self.backend.run(
             action, names, lambda line: GLib.idle_add(self._append_log, line)),
             self._on_finished)
@@ -682,7 +689,8 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(str(error))
         else:
             self._append_log(_("✔ Operación completada."))
-            self.toast(_("Operación completada"))
+            self.toast(_("Reinicia wiwiOS Manager para usar la nueva versión.")
+                       if self.updating_app else _("Operación completada"))
         self.refresh()
 
     def _set_busy(self, busy):

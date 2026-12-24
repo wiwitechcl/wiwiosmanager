@@ -71,8 +71,17 @@ EN = {
     "Repositorio de actualizaciones sin configurar.": "Update repository not configured.",
     "Aún no hay releases publicados.": "No releases have been published yet.",
     "Ya tienes la última versión.": "You already have the latest version.",
-    "Versión {v} descargada en {path}. La instalación automática aún no está implementada.":
-        "Version {v} downloaded to {path}. Automatic install is not implemented yet.",
+    "Versión {v} descargada.": "Version {v} downloaded.",
+    "La versión {v} no tiene firma; no se instalará.":
+        "Version {v} is not signed; it will not be installed.",
+    "¿Instalar la actualización?": "Install the update?",
+    "Se comprobará la firma y se instalará como administrador.":
+        "The signature will be checked and it will be installed as administrator.",
+    "Instala la aplicación con makepkg para poder actualizarla.":
+        "Install the application with makepkg to be able to update it.",
+    "Actualización rechazada. Revisa el registro.": "Update rejected. Check the log.",
+    "Reinicia wiwiOS Manager para usar la nueva versión.":
+        "Restart wiwiOS Manager to use the new version.",
     "No se pudo actualizar: {error}": "Update failed: {error}",
     # backend
     "No se indicó ningún paquete.": "No package was given.",
