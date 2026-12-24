@@ -32,6 +32,16 @@ def in_thread(work, done):
     threading.Thread(target=target, daemon=True).start()
 
 
+def header_bar(**props):
+    """HeaderBar sin el icono de ventana: el logo ya está en la barra lateral."""
+    header = Adw.HeaderBar(**props)
+    layout = Gtk.Settings.get_default().props.gtk_decoration_layout or ":"
+    header.set_decoration_layout(":".join(
+        ",".join(item for item in side.split(",") if item not in ("icon", "menu"))
+        for side in layout.split(":")))
+    return header
+
+
 def label(text="", *classes, **props):
     widget = Gtk.Label(label=text, xalign=0, **props)
     for css in classes:
@@ -178,7 +188,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.stack.add_named(self._build_settings(), "settings")
         self.log_view.get_buffer().set_text(log_text)
 
-        header = Adw.HeaderBar()
+        header = header_bar()
         self.title_widget = Adw.WindowTitle(title=_("Inicio"))
         header.set_title_widget(self.title_widget)
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Recargar (Ctrl+R)"),
@@ -232,7 +242,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.nav.connect("row-activated", lambda *_: self.split.set_show_content(True))
 
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.nav))
-        view.add_top_bar(Adw.HeaderBar(title_widget=brand))
+        view.add_top_bar(header_bar(title_widget=brand))
         footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_start=14,
                          margin_end=14, margin_bottom=10, margin_top=6)
         codes = list(LANGUAGES)
