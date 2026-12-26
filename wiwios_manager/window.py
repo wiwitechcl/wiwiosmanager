@@ -3,8 +3,8 @@ import threading
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 
 from . import APP_NAME, VERSION
-from . import updater
-from .backend import PROTECTED, Package
+from . import dialogs, settings, terminal, updater
+from .backend import PROTECTED, OperationFailed, Package
 from .catalog import DATA_DIR, load_catalog, load_kits
 from .i18n import LANGUAGES, _, language, set_language
 
@@ -12,6 +12,7 @@ PAGES = [
     ("home", "Inicio", "go-home-symbolic"),
     ("catalog", "Catálogo", "view-grid-symbolic"),
     ("kits", "Kits Ciberseguridad", "security-high-symbolic"),
+    ("extras", "wiwiOS Extras", "application-x-addon-symbolic"),
     ("search", "Buscar", "system-search-symbolic"),
     ("installed", "Instalados", "drive-harddisk-symbolic"),
     ("updates", "Actualizaciones", "software-update-available-symbolic"),
@@ -112,9 +113,14 @@ class PackageList(Gtk.Stack):
                                  ellipsize=Pango.EllipsizeMode.END)
         text.append(head)
         text.append(card.description)
+        card.info = Gtk.Button(icon_name="help-about-symbolic", valign=Gtk.Align.CENTER,
+                               tooltip_text=_("Detalles"))
+        card.info.add_css_class("flat")
+        card.info.connect("clicked", lambda button: self.window.show_details(button.package))
         card.button = Gtk.Button(valign=Gtk.Align.CENTER)
         card.button.connect("clicked", lambda button: self.window.confirm(*button.request))
         card.append(text)
+        card.append(card.info)
         card.append(card.button)
         list_item.set_child(card)
 
@@ -133,6 +139,9 @@ class PackageList(Gtk.Stack):
         chip = _("instalado") if package.installed else package.repo
         card.chip.set_label(chip)
         card.chip.set_visible(bool(chip) and not package.new_version)
+
+        card.info.package = package.name
+        card.info.set_visible(package.repo not in ("unavailable", "needs-blackarch"))
 
         button = card.button
         for css in ("suggested-action", "destructive-action"):
@@ -164,11 +173,14 @@ class MainWindow(Adw.ApplicationWindow):
         self.set_size_request(360, 400)  # Hyprland puede dejar la ventana muy estrecha
         self.backend = backend
         self.catalog = load_catalog()
+        self.extra_items = None  # se consulta al abrir la pestaña
+        self.extras_loading = False
+        self.versions = {}
         self.kits = load_kits()
         self.kit = self.kits[0] if self.kits else None
         self.blackarch = False
         self.busy = False
-        self.updating_app = False
+        self.operation = None
         self.orphan_names = []
         self.installed_set, self.available_set = set(), set()
         self.descriptions = {}
@@ -180,6 +192,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.stack.add_named(self._build_home(), "home")
         self.stack.add_named(self._build_catalog(), "catalog")
         self.stack.add_named(self._build_kits(), "kits")
+        self.stack.add_named(self._build_extras(), "extras")
         self.stack.add_named(self._build_search(), "search")
         self.stack.add_named(self._build_installed(), "installed")
         self.stack.add_named(self._build_updates(), "updates")
@@ -199,6 +212,9 @@ class MainWindow(Adw.ApplicationWindow):
 
         content = Adw.ToolbarView(content=self.stack)
         content.add_top_bar(header)
+        self.update_banner = Adw.Banner(button_label=_("Ver"))
+        self.update_banner.connect("button-clicked", lambda _b: self._view_update())
+        content.add_top_bar(self.update_banner)
         if backend.demo:
             content.add_top_bar(Adw.Banner(title=_("Modo demostración: datos ficticios"),
                                            revealed=True))
@@ -217,6 +233,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.connect("close-request", self._on_close)
         self.show_page(page)
         self.refresh()
+        self._startup_update_check()
 
     # -- construcción ----------------------------------------------------
 
@@ -373,7 +390,164 @@ class MainWindow(Adw.ApplicationWindow):
         self.app_update_button.connect("clicked", lambda _b: self._check_app_update())
         self.app_update_row.add_suffix(self.app_update_button)
         group.add(self.app_update_row)
+
+        auto = Adw.ActionRow(title=_("Buscar actualizaciones de la aplicación al iniciar"))
+        switch = Gtk.Switch(valign=Gtk.Align.CENTER,
+                            active=settings.load().get("check_updates", True))
+        switch.connect("notify::active",
+                       lambda s, _p: settings.save("check_updates", s.get_active()))
+        auto.add_suffix(switch)
+        auto.set_activatable_widget(switch)
+        group.add(auto)
         return self._column(group)
+
+    # -- wiwiOS Extras -----------------------------------------------------
+
+    def _build_extras(self):
+        intro = label(_("Aplicaciones de wiwiOS publicadas en GitHub y firmadas."),
+                      "dim-label", wrap=True, hexpand=True)
+        reload_button = Gtk.Button(label=_("Buscar apps"), valign=Gtk.Align.CENTER)
+        reload_button.add_css_class("suggested-action")
+        reload_button.connect("clicked", lambda _b: self._load_extras())
+        head = Gtk.Box(spacing=12)
+        head.append(intro)
+        head.append(reload_button)
+        self.extras_entry = Gtk.SearchEntry(placeholder_text=_("Filtrar apps…"))
+        self.extras_entry.connect("search-changed", lambda _e: self._fill_extras())
+        self.extras_status = label("", "dim-label", wrap=True)
+        self.extras_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        return self._column(head, self.extras_entry, self.extras_status, self.extras_box)
+
+    def _load_extras(self):
+        if self.extras_loading:
+            return
+        self.extras_loading = True
+        self.extras_status.set_label(_("Comprobando…"))
+        self.extras_status.set_visible(True)
+
+        def done(items, error):
+            self.extras_loading = False
+            self.extra_items = items or []
+            self._fill_extras()
+            if error:
+                self.extras_status.set_label(_("No se pudo consultar GitHub: {error}",
+                                               error=error))
+                self.extras_status.set_visible(True)
+
+        in_thread(self.backend.extras, done)
+
+    def _on_versions(self, versions, error):
+        if not error:
+            self.versions = versions
+            if self.extra_items is not None:
+                self._fill_extras()
+
+    def _fill_extras(self):
+        while child := self.extras_box.get_first_child():
+            self.extras_box.remove(child)
+        query = self.extras_entry.get_text().strip().lower()
+        shown = [e for e in self.extra_items or []
+                 if query in f"{e.title} {e.package} {e.description}".lower()]
+        for extra in shown:
+            self.extras_box.append(self._extra_card(extra))
+        self.extras_status.set_label(_("Todavía no hay apps publicadas.")
+                                     if not self.extra_items else _("Sin resultados"))
+        self.extras_status.set_visible(not shown)
+
+    def _extra_card(self, extra):
+        installed = self.versions.get(extra.package)
+        outdated = installed is not None and updater.version_tuple(
+            extra.release.version) > updater.version_tuple(installed.rsplit("-", 1)[0])
+        card = Gtk.Box(spacing=14)
+        card.add_css_class("package-card")
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+        title = label(extra.title, "package-name", wrap=True)
+        version = (f"{installed} → {extra.release.version}" if outdated
+                   else installed or extra.release.version)
+        text.append(title)
+        text.append(label(version, "dim-label", "caption"))
+        text.append(label(extra.description or _("Sin descripción"), "dim-label", wrap=True))
+        card.append(text)
+
+        if extra.url:
+            link = Gtk.Button(icon_name="web-browser-symbolic", valign=Gtk.Align.CENTER,
+                              tooltip_text=_("Abrir en el navegador"))
+            link.add_css_class("flat")
+            link.connect("clicked", lambda _b: dialogs.open_link(self, extra.url))
+            card.append(link)
+        if installed is None or outdated:
+            button = Gtk.Button(label=_("Actualizar") if outdated else _("Instalar"),
+                                valign=Gtk.Align.CENTER)
+            button.add_css_class("suggested-action")
+            button.connect("clicked", lambda _b: self._offer_extra(extra))
+            card.append(button)
+        if installed is not None:
+            remove = Gtk.Button(label=_("Quitar"), valign=Gtk.Align.CENTER)
+            remove.add_css_class("destructive-action")
+            remove.connect("clicked", lambda _b: self.confirm("remove", [extra.package]))
+            card.append(remove)
+        return card
+
+    def _offer_extra(self, extra):
+        if self.busy:
+            return self.toast(_("Espera a que termine la operación actual."))
+        dialog = Adw.MessageDialog(
+            transient_for=self, heading=_("¿Instalar {name}?", name=extra.title),
+            body=_("Se comprobará la firma y se instalará como administrador."))
+        if extra.release.notes:
+            dialog.set_extra_child(dialogs.notes(extra.release.notes))
+        dialog.add_response("cancel", _("Cancelar"))
+        dialog.add_response("ok", _("Instalar"))
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+        dialog.connect("response",
+                       lambda _d, answer: answer == "ok" and self._download_extra(extra))
+        dialog.present()
+
+    def _download_extra(self, extra):
+        if self.busy:
+            return
+        self._set_busy(True)
+        self.toast(_("Descargando…"))
+
+        def done(paths, error):
+            self._set_busy(False)
+            if error:
+                return self.toast(_("No se pudo actualizar: {error}", error=error))
+            if self.backend.demo:
+                paths = []
+            self._execute("install-extra", [extra.package, *map(str, paths or [])])
+
+        work = (lambda: ()) if self.backend.demo else (lambda: updater.download(extra.release))
+        in_thread(work, done)
+
+    # -- actualización de la aplicación -----------------------------------
+
+    def _startup_update_check(self):
+        app = self.get_application()
+        if app.available_update:  # p. ej. tras cambiar de idioma
+            return self.show_update_banner(app.available_update.version)
+        if app.update_checked or self.backend.demo or \
+                not settings.load().get("check_updates", True):
+            return
+        app.update_checked = True
+
+        def done(result, error):
+            # Sin conexión no se molesta: se puede buscar a mano en Ajustes.
+            if not error and result[0] == "available":
+                app.available_update = result[1]
+                self.show_update_banner(result[1].version)
+
+        in_thread(lambda: updater.check(VERSION), done)
+
+    def show_update_banner(self, version):
+        self.update_banner.set_title(_("Nueva versión {v} disponible", v=version))
+        self.update_banner.set_revealed(True)
+
+    def _view_update(self):
+        self.show_page("settings")
+        release = self.get_application().available_update
+        if release:
+            self._offer_update(release)
 
     def _check_app_update(self):
         self.app_update_button.set_sensitive(False)
@@ -383,20 +557,103 @@ class MainWindow(Adw.ApplicationWindow):
             if error:
                 message = _("No se pudo actualizar: {error}", error=error)
             else:
-                state, release, paths = result
+                state, release = result
                 message = {
                     "unconfigured": lambda: _("Repositorio de actualizaciones sin configurar."),
                     "no-release": lambda: _("Aún no hay releases publicados."),
                     "current": lambda: _("Ya tienes la última versión."),
                     "unsigned": lambda: _("La versión {v} no tiene firma; no se instalará.",
                                           v=release.version),
-                    "downloaded": lambda: _("Versión {v} descargada.", v=release.version),
+                    "available": lambda: _("Versión {v} disponible.", v=release.version),
                 }[state]()
             self.app_update_row.set_subtitle(GLib.markup_escape_text(message))
-            if not error and result[0] == "downloaded":
-                self.confirm("self-update", [str(p) for p in result[2]])
+            if not error and result[0] == "available":
+                self.get_application().available_update = result[1]
+                self._offer_update(result[1])
 
         in_thread(lambda: updater.check(VERSION), done)
+
+    def _offer_update(self, release):
+        if self.busy:
+            return self.toast(_("Espera a que termine la operación actual."))
+        dialog = Adw.MessageDialog(
+            transient_for=self, heading=_("¿Instalar la versión {v}?", v=release.version),
+            body=_("Se comprobará la firma y se instalará como administrador."))
+        if release.notes:
+            dialog.set_extra_child(dialogs.notes(release.notes))
+        dialog.add_response("cancel", _("Cancelar"))
+        dialog.add_response("ok", _("Instalar"))
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+        dialog.connect("response",
+                       lambda _d, answer: answer == "ok" and self._download_update(release))
+        dialog.present()
+
+    def _download_update(self, release):
+        if self.busy:
+            return
+        self._set_busy(True)
+        self.app_update_row.set_subtitle(_("Descargando…"))
+
+        def done(paths, error):
+            self._set_busy(False)
+            if error:
+                message = _("No se pudo actualizar: {error}", error=error)
+                self.app_update_row.set_subtitle(GLib.markup_escape_text(message))
+                return self.toast(message)
+            self.app_update_row.set_subtitle("")
+            self._execute("self-update", [str(p) for p in paths])
+
+        in_thread(lambda: updater.download(release), done)
+
+    def _offer_restart(self):
+        self.get_application().available_update = None
+        self.update_banner.set_revealed(False)
+        dialog = Adw.MessageDialog(
+            transient_for=self, heading=_("Actualización instalada"),
+            body=_("Reinicia la aplicación para usar la nueva versión."))
+        dialog.add_response("later", _("Más tarde"))
+        dialog.add_response("ok", _("Reiniciar"))
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+        dialog.connect("response", lambda _d, answer: answer == "ok" and
+                       self.get_application().restart())
+        dialog.present()
+
+    # -- detalles y terminal ----------------------------------------------
+
+    def show_details(self, name):
+        def done(fields, error):
+            if error:
+                return self.toast(str(error).splitlines()[0])
+            dialogs.package_details(self, name, fields)
+
+        in_thread(lambda: self.backend.details(name), done)
+
+    def offer_terminal(self, action, names):
+        args = terminal.pacman_args(self.backend.command(action, names))
+        shown = " ".join(["sudo", *args])
+        dialog = Adw.MessageDialog(
+            transient_for=self, heading=_("¿Continuar en una terminal?"),
+            body=_("pacman no pudo terminar solo. En una terminal podrás responder sus "
+                   "preguntas:"))
+        command = label(shown, "monospace", wrap=True, selectable=True,
+                        wrap_mode=Pango.WrapMode.WORD_CHAR)
+        dialog.set_extra_child(command)
+        dialog.add_response("cancel", _("Cerrar"))
+        dialog.add_response("ok", _("Abrir terminal"))
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+
+        def answer(_d, response):
+            if response != "ok":
+                return
+            try:
+                opened = terminal.open_terminal(args)
+            except OSError:
+                opened = False
+            self.toast(_("Al terminar en la terminal, pulsa Recargar.") if opened
+                       else _("No se encontró una terminal. Copia y ejecuta el comando."))
+
+        dialog.connect("response", answer)
+        dialog.present()
 
     def _list_page(self, header, package_list):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -463,6 +720,8 @@ class MainWindow(Adw.ApplicationWindow):
         if row:
             self.stack.set_visible_child_name(row.page_id)
             self.title_widget.set_title(row.title)
+            if row.page_id == "extras" and self.extra_items is None:
+                self._load_extras()
 
     def show_page(self, page_id):
         index = [p[0] for p in PAGES].index(page_id)
@@ -476,6 +735,7 @@ class MainWindow(Adw.ApplicationWindow):
     def refresh(self):
         self.installed_list.loading()
         self.kit_button.set_sensitive(False)
+        in_thread(self.backend.versions, self._on_versions)
         in_thread(lambda: (self.backend.installed(), self.backend.available_names(),
                            self.backend.blackarch_enabled()),
                   self._on_installed)
@@ -642,22 +902,29 @@ class MainWindow(Adw.ApplicationWindow):
             in_thread(lambda: self.backend.preview(action, names),
                       lambda lines, error: self.toast(str(error).splitlines()[0]) if error
                       else self._ask(action, names, lines, note))
+        elif action == "upgrade":
+            self.upgrade_button.set_sensitive(False)
+
+            def with_news(result, error):
+                self.upgrade_button.set_sensitive(True)
+                self._ask(action, names, [], news=None if error else result)
+
+            in_thread(self.backend.news, with_news)
         else:
             self._ask(action, names, [])
 
-    def _ask(self, action, names, affected, note=""):
+    def _ask(self, action, names, affected, note="", news=None):
         heading, verb, body = {
             "install": ("¿Instalar?", "Instalar", "Se instalarán estos paquetes:"),
             "remove": ("¿Quitar?", "Quitar",
                        "Se eliminarán estos paquetes y su configuración no modificada:"),
             "upgrade": ("¿Actualizar el sistema?", "Actualizar",
-                        "Se ejecutará pacman -Syu. Revisa antes las noticias de Arch Linux "
-                        "por si hay pasos manuales."),
+                        "Se ejecutará pacman -Syu. Revisa estas noticias de Arch por si hay "
+                        "pasos manuales." if news and news[0] else
+                        "No se pudieron cargar las noticias de Arch. Revísalas en "
+                        "archlinux.org antes de actualizar."),
             "clean-cache": ("¿Limpiar la caché?", "Limpiar",
                             "Se borrarán las versiones antiguas descargadas."),
-            "self-update": (
-                "¿Instalar la actualización?", "Instalar",
-                "Se comprobará la firma y se instalará como administrador."),
             "enable-blackarch": (
                 "¿Activar el repositorio BlackArch?", "Activar",
                 "Se descargará y ejecutará como administrador el script oficial strap.sh "
@@ -672,6 +939,8 @@ class MainWindow(Adw.ApplicationWindow):
             listing = label("\n".join(affected), selectable=True, wrap=True)
             dialog.set_extra_child(Gtk.ScrolledWindow(
                 child=listing, propagate_natural_height=True, max_content_height=220))
+        if news and news[0]:
+            dialog.set_extra_child(dialogs.news_list(self, *news))
         dialog.add_response("cancel", _("Cancelar"))
         dialog.add_response("ok", verb)
         dialog.set_response_appearance(
@@ -687,20 +956,24 @@ class MainWindow(Adw.ApplicationWindow):
             return
         self._set_busy(True)
         self.show_page("log")
-        self.updating_app = action == "self-update"
+        self.operation = (action, list(names))
         in_thread(lambda: self.backend.run(
             action, names, lambda line: GLib.idle_add(self._append_log, line)),
             self._on_finished)
 
     def _on_finished(self, _result, error):
         self._set_busy(False)
+        action, names = self.operation
         if error:
             self._append_log(f"ERROR: {error}")
             self.toast(str(error))
+            if isinstance(error, OperationFailed) and action in ("install", "remove", "upgrade"):
+                self.offer_terminal(action, names)
         else:
             self._append_log(_("✔ Operación completada."))
-            self.toast(_("Reinicia wiwiOS Manager para usar la nueva versión.")
-                       if self.updating_app else _("Operación completada"))
+            self.toast(_("Operación completada"))
+            if action == "self-update":
+                self._offer_restart()
         self.refresh()
 
     def _set_busy(self, busy):

@@ -28,6 +28,27 @@ diálogo de contraseña:
 - Registro en vivo de cada operación.
 - Atajos: Ctrl+F buscar, Ctrl+R recargar, Ctrl+Q salir.
 
+## wiwiOS Extras
+
+La pestaña busca en la organización de GitHub las demás apps de wiwiOS y las
+instala tras verificar su firma. Para publicar una (p. ej. System Monitor):
+
+1. Crea un repositorio público en la organización con un `PKGBUILD` cuyo
+   `pkgname` empiece por `wiwios-` (p. ej. `wiwios-system-monitor`).
+2. Copia `packaging/extra-release.sh` junto al `PKGBUILD` y ejecútalo con la
+   misma clave privada.
+3. Crea el release `vX.Y.Z` (igual a `pkgver`) y adjunta los dos archivos.
+
+Los repositorios `wiwiOS` y `wiwiosmanager` no se listan.
+
+## Novedades de la 0.4.0
+
+- Noticias de Arch Linux antes de actualizar el sistema.
+- "Continuar en terminal" cuando pacman necesita que decidas algo.
+- Ficha de cada paquete: dependencias, tamaño, sitio web y quién lo requiere.
+- Aviso de nueva versión al iniciar (se puede desactivar), notas y reinicio.
+- Pruebas automáticas en GitHub sobre Arch Linux (`.github/workflows/tests.yml`).
+
 ## Personalizar
 
 - **Catálogo:** copia `wiwios_manager/data/catalog.json` a

@@ -1,12 +1,45 @@
 """Idiomas de la interfaz. El texto en español es la clave."""
 
-import json
 import os
-from pathlib import Path
+
+from . import settings
 
 LANGUAGES = {"es": "Español", "en": "English"}
 
 EN = {
+    "Versión": "Version", "Repositorio": "Repository", "Sitio web": "Website",
+    "Licencias": "Licenses", "Tamaño instalado": "Installed size",
+    "Tamaño de descarga": "Download size", "Depende de": "Depends on",
+    "Dependencias opcionales": "Optional dependencies", "Requerido por": "Required by",
+    "Abrir en el navegador": "Open in browser", "NUEVA": "NEW", "Detalles": "Details",
+    "No se pudieron cargar las noticias de Arch. Revísalas en archlinux.org antes de actualizar.":
+        "Could not load Arch news. Check archlinux.org before upgrading.",
+    "Se ejecutará pacman -Syu. Revisa estas noticias de Arch por si hay pasos manuales.":
+        "pacman -Syu will run. Check this Arch news for manual steps.",
+    "¿Continuar en una terminal?": "Continue in a terminal?",
+    "pacman no pudo terminar solo. En una terminal podrás responder sus preguntas:":
+        "pacman could not finish on its own. In a terminal you can answer its questions:",
+    "Abrir terminal": "Open terminal", "Cerrar": "Close",
+    "No se encontró una terminal. Copia y ejecuta el comando.":
+        "No terminal was found. Copy and run the command.",
+    "Al terminar en la terminal, pulsa Recargar.": "When the terminal finishes, press Reload.",
+    "Buscar actualizaciones de la aplicación al iniciar":
+        "Check for application updates on startup",
+    "Nueva versión {v} disponible": "New version {v} available", "Ver": "View",
+    "Versión {v} disponible.": "Version {v} available.",
+    "¿Instalar la versión {v}?": "Install version {v}?",
+    "Descargando…": "Downloading…", "Reiniciar": "Restart", "Más tarde": "Later",
+    "Actualización instalada": "Update installed",
+    "Reinicia la aplicación para usar la nueva versión.":
+        "Restart the application to use the new version.",
+    "GitHub limitó las consultas. Prueba de nuevo más tarde.":
+        "GitHub rate limit reached. Try again later.",
+    "Aplicaciones de wiwiOS publicadas en GitHub y firmadas.":
+        "Signed wiwiOS applications published on GitHub.",
+    "Buscar apps": "Find apps", "Filtrar apps…": "Filter apps…",
+    "No se pudo consultar GitHub: {error}": "Could not query GitHub: {error}",
+    "Todavía no hay apps publicadas.": "No apps have been published yet.",
+    "¿Instalar {name}?": "Install {name}?",
     "Inicio": "Home", "Catálogo": "Catalog", "Buscar": "Search", "Instalados": "Installed",
     "Actualizaciones": "Updates", "Mantenimiento": "Maintenance", "Registro": "Log",
     "Kits Ciberseguridad": "Cybersecurity Kits", "Ajustes": "Settings", "Idioma": "Language",
@@ -38,8 +71,6 @@ EN = {
     "Se eliminarán estos paquetes y su configuración no modificada:":
         "These packages and their unmodified configuration will be removed:",
     "¿Actualizar el sistema?": "Upgrade the system?", "Actualizar": "Upgrade",
-    "Se ejecutará pacman -Syu. Revisa antes las noticias de Arch Linux por si hay pasos manuales.":
-        "pacman -Syu will run. Check the Arch Linux news first for manual steps.",
     "¿Limpiar la caché?": "Clean the cache?",
     "Se borrarán las versiones antiguas descargadas.":
         "Old downloaded versions will be deleted.",
@@ -71,7 +102,6 @@ EN = {
     "Repositorio de actualizaciones sin configurar.": "Update repository not configured.",
     "Aún no hay releases publicados.": "No releases have been published yet.",
     "Ya tienes la última versión.": "You already have the latest version.",
-    "Versión {v} descargada.": "Version {v} downloaded.",
     "La versión {v} no tiene firma; no se instalará.":
         "Version {v} is not signed; it will not be installed.",
     "¿Instalar la actualización?": "Install the update?",
@@ -80,8 +110,6 @@ EN = {
     "Instala la aplicación con makepkg para poder actualizarla.":
         "Install the application with makepkg to be able to update it.",
     "Actualización rechazada. Revisa el registro.": "Update rejected. Check the log.",
-    "Reinicia wiwiOS Manager para usar la nueva versión.":
-        "Restart wiwiOS Manager to use the new version.",
     "No se pudo actualizar: {error}": "Update failed: {error}",
     # backend
     "No se indicó ningún paquete.": "No package was given.",
@@ -103,18 +131,10 @@ EN = {
 }
 
 
-def _config_file():
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    return config / "wiwios-manager/settings.json"
-
-
 def _initial_language():
-    try:
-        saved = json.loads(_config_file().read_text(encoding="utf-8"))["language"]
-        if saved in LANGUAGES:
-            return saved
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+    saved = settings.load().get("language")
+    if saved in LANGUAGES:
+        return saved
     locale = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
     return "en" if locale.startswith("en") else "es"
 
@@ -130,11 +150,7 @@ def set_language(code, save=True):
     global _language
     _language = code
     if save:
-        try:
-            _config_file().parent.mkdir(parents=True, exist_ok=True)
-            _config_file().write_text(json.dumps({"language": code}), encoding="utf-8")
-        except OSError:
-            pass  # el cambio vale para esta sesión
+        settings.save("language", code)
 
 
 def _(text, **values):

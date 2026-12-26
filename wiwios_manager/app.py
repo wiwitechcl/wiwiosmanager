@@ -1,3 +1,4 @@
+import os
 import sys
 
 import gi
@@ -17,6 +18,13 @@ class Application(Adw.Application):
         flags = Gio.ApplicationFlags.NON_UNIQUE if demo else Gio.ApplicationFlags.DEFAULT_FLAGS
         super().__init__(application_id=APP_ID, flags=flags)
         self.backend = DemoBackend() if demo else Backend()
+        self.update_checked = False
+        self.available_update = None
+        self.restart_requested = False
+
+    def restart(self):
+        self.restart_requested = True
+        self.quit()
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -63,7 +71,12 @@ def main(argv):
     from gi.repository import GLib
     GLib.set_prgname(APP_ID)
     GLib.set_application_name(APP_NAME)
-    return Application(demo).run(argv)
+    app = Application(demo)
+    status = app.run(argv)
+    if app.restart_requested:
+        # Solo tras actualizar la versión instalada.
+        os.execv("/usr/bin/wiwios-manager", ["wiwios-manager"])
+    return status
 
 
 if __name__ == "__main__":

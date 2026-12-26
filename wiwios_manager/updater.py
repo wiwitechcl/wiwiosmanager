@@ -31,6 +31,8 @@ class Release:
     version: str
     zip_url: str
     sig_url: str
+    notes: str = ""
+    name: str = ""
 
 
 def repository():
@@ -64,7 +66,8 @@ def latest_release(repo):
     assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
     name = f"wiwios-manager-{version}.zip"
     # Sin firma no hay actualización; el .zip de código fuente no sirve.
-    return Release(version, assets.get(name, ""), assets.get(name + ".minisig2", ""))
+    return Release(version, assets.get(name, ""), assets.get(name + ".minisig2", ""),
+                   data.get("body") or "")
 
 
 def _fetch(url, target):
@@ -78,7 +81,8 @@ def download(release):
     """Descarga el .zip y su firma; devuelve ambas rutas."""
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "wiwios-manager"
     cache.mkdir(parents=True, exist_ok=True)
-    target = cache / f"update-{'.'.join(map(str, version_tuple(release.version)))}.zip"
+    version = ".".join(map(str, version_tuple(release.version)))
+    target = cache / f"{release.name or 'update'}-{version}.zip"
     signature = target.with_name(target.name + ".minisig2")
     _fetch(release.zip_url, target)
     _fetch(release.sig_url, signature)
@@ -86,18 +90,18 @@ def download(release):
 
 
 def check(current_version):
-    """Devuelve (estado, release, rutas).
+    """Consulta sin descargar. Devuelve (estado, release).
 
-    Estado: unconfigured | no-release | current | unsigned | downloaded.
+    Estado: unconfigured | no-release | current | unsigned | available.
     """
     repo = repository()
     if not repo:
-        return "unconfigured", None, None
+        return "unconfigured", None
     release = latest_release(repo)
     if release is None:
-        return "no-release", None, None
+        return "no-release", None
     if version_tuple(release.version) <= version_tuple(current_version):
-        return "current", release, None
+        return "current", release
     if not (release.zip_url and release.sig_url):
-        return "unsigned", release, None
-    return "downloaded", release, download(release)
+        return "unsigned", release
+    return "available", release

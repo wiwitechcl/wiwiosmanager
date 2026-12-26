@@ -11,6 +11,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import extras, news
 from .i18n import _
 
 PACMAN = "/usr/bin/pacman"
@@ -34,6 +35,10 @@ _SEARCH_HEAD = re.compile(r"^([^/\s]+)/(\S+)\s+(\S+)(.*)$")
 
 class BackendError(Exception):
     pass
+
+
+class OperationFailed(BackendError):
+    """pacman terminó con error; puede reintentarse en una terminal."""
 
 
 @dataclass
@@ -96,6 +101,20 @@ def parse_info(text):
     return packages
 
 
+def parse_fields(text):
+    """Primer bloque de `pacman -Si/-Qi` como diccionario."""
+    fields, key = {}, None
+    for line in text.strip().split("\n\n")[0].splitlines():
+        if not line.startswith(" ") and " : " in line:
+            key, value = line.split(" : ", 1)
+            key = key.strip()
+            fields[key] = value.strip()
+        elif key:
+            joiner = "\n" if key == "Optional Deps" else " "
+            fields[key] += joiner + line.strip()
+    return fields
+
+
 def parse_updates(text):
     packages = []
     for line in text.splitlines():
@@ -143,6 +162,23 @@ class Backend:
     def available_names(self):
         return set(self._query([PACMAN, "-Slq"]).split())
 
+    def details(self, name):
+        check_names([name])
+        flag = "-Qi" if name in self.installed_names() else "-Si"
+        return parse_fields(self._query([PACMAN, flag, "--", name]))
+
+    def extras(self):
+        return extras.discover()
+
+    def versions(self):
+        """{paquete: versión} de todo lo instalado."""
+        out = self._query([PACMAN, "-Q"], ok=(0, 1))
+        return dict(line.split(None, 1) for line in out.splitlines() if " " in line)
+
+    def news(self):
+        """(noticias, fecha de la última actualización)."""
+        return news.fetch(), news.last_upgrade()
+
     def blackarch_enabled(self):
         return "blackarch" in self._query([PACMAN_CONF, "--repo-list"]).split()
 
@@ -185,6 +221,11 @@ class Backend:
             if not os.path.exists(SELFUPDATE):
                 raise BackendError(_("Instala la aplicación con makepkg para poder actualizarla."))
             args = ["/usr/bin/python3", "-I", SELFUPDATE, *names]
+        elif action == "install-extra":
+            if not os.path.exists(SELFUPDATE):
+                raise BackendError(_("Instala la aplicación con makepkg para poder actualizarla."))
+            package, archive, signature = names
+            args = ["/usr/bin/python3", "-I", SELFUPDATE, archive, signature, package]
         elif action == "enable-blackarch":
             args = ["/bin/sh", BLACKARCH_SCRIPT]
         elif action == "clean-cache":
@@ -220,10 +261,10 @@ class Backend:
         if process.returncode == 3 and action == "enable-blackarch":
             raise BackendError(_("strap.sh cambió y no coincide con la versión revisada. "
                                  "Consulta el README."))
-        if process.returncode == 4 and action == "self-update":
+        if process.returncode == 4 and action in ("self-update", "install-extra"):
             raise BackendError(_("Actualización rechazada. Revisa el registro."))
         if process.returncode != 0:
-            raise BackendError(_("La operación falló (código {code}). Revisa el registro.",
+            raise OperationFailed(_("La operación falló (código {code}). Revisa el registro.",
                                  code=process.returncode))
 
 
@@ -272,6 +313,33 @@ class DemoBackend(Backend):
     def blackarch_enabled(self):
         return self._blackarch
 
+    def extras(self):
+        from .updater import Release
+        return [extras.Extra(
+            "wiwios-system-monitor", "wiwiOS System Monitor",
+            "Ejemplo: monitor de recursos del sistema", "https://github.com/wiwitechcl",
+            Release("0.1.0", "https://x/a.zip", "https://x/a.sig", "Primera versión",
+                    "wiwios-system-monitor"))]
+
+    def versions(self):
+        return {p.name: p.version for p in self.installed()}
+
+    def details(self, name):
+        check_names([name])
+        package = self._packages.get(name) or Package(name, "1.0-1")
+        return {"Name": name, "Version": package.version, "Repository": "extra",
+                "Description": package.description, "URL": "https://archlinux.org/packages/",
+                "Depends On": "glibc  curl", "Required By": "None"}
+
+    def news(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        items = [news.News("Ejemplo: paquete que requiere intervención manual", now,
+                           "https://archlinux.org/news/"),
+                 news.News("Ejemplo: noticia anterior", now - timedelta(days=40),
+                           "https://archlinux.org/news/")]
+        return items, now - timedelta(days=7)
+
     def updates(self):
         return [Package(n, self._packages[n].version, installed=True, new_version=v)
                 for n, v in self._pending.items() if self._packages[n].installed]
@@ -285,6 +353,8 @@ class DemoBackend(Backend):
     def run(self, action, names, on_line):
         self.command_check(action, names)
         on_line(_("Modo demostración: no se modifica el sistema."))
+        if action == "install-extra":
+            self._packages[names[0]] = Package(names[0], "0.1.0-1", installed=True)
         if action not in ("install", "remove"):
             names = []
         for name in names:

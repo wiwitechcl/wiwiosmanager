@@ -1,0 +1,25 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dependencias
+        run: >
+          pacman -Syu --noconfirm --needed base-devel git python python-gobject gtk4
+          libadwaita librsvg adwaita-icon-theme minisign xorg-server-xvfb xorg-xauth
+      - uses: actions/checkout@v7
+      - name: Pruebas como root (incluye instalar y quitar con pacman)
+        run: python -B -m unittest discover -s tests
+      - name: Pruebas y paquete como usuario normal
+        run: |
+          useradd -m build
+          cp -a . /tmp/src && chown -R build /tmp/src && cd /tmp/src
+          runuser -u build -- python -B -m unittest discover -s tests
+          runuser -u build -- makepkg -d
+      - name: Interfaz en modo demostración
+        run: xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo python -B tests/gui_smoke.py
